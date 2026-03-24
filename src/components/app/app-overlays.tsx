@@ -13,7 +13,7 @@ import { JOB_PRIORITIES, ROLE_CATEGORIES } from "@/lib/mock-data";
 import { formatJobStatus, formatPriority, formatRoleCategory } from "@/lib/presentation";
 import { useAppStore } from "@/lib/store";
 import { selectNotifications } from "@/lib/store-selectors";
-import { type Job, type JobPriority, type JobStatus, type NotificationItem } from "@/lib/types";
+import { type Job, type JobPriority, type JobStatus, type NotificationItem, type UserProfile } from "@/lib/types";
 
 export function AppOverlays() {
   const hasHydrated = useAppStore((state) => state.hasHydrated);
@@ -39,9 +39,7 @@ export function AppOverlays() {
     [dismissedReminderIds, interviews, jobs, notifications, profile, reviewDrafts],
   );
 
-  if (!hasHydrated) {
-    return null;
-  }
+  if (!hasHydrated) return null;
 
   return (
     <>
@@ -75,13 +73,35 @@ function AddJobDrawer({
   open: boolean;
   presetStatus?: JobStatus;
   onOpenChange: (open: boolean) => void;
-  onAddJob: (input: {
-    company: string;
-    role: string;
-    roleCategory: Job["roleCategory"];
-    status: JobStatus;
-    priority: JobPriority;
-  }) => string;
+  onAddJob: (input: { company: string; role: string; roleCategory: Job["roleCategory"]; status: JobStatus; priority: JobPriority }) => string;
+}) {
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(nextOpen) => {
+        onOpenChange(nextOpen);
+      }}
+    >
+      <SheetContent side="right" className="sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle className="flex items-center gap-2">
+            <Plus className="h-4 w-4" />
+            添加岗位
+          </SheetTitle>
+          <SheetDescription>先记录最关键的信息，其他内容稍后再补，不用离开当前页面。</SheetDescription>
+        </SheetHeader>
+        <AddJobDrawerBody key={`${presetStatus ?? "wishlist"}-${open ? "open" : "closed"}`} presetStatus={presetStatus} onAddJob={onAddJob} />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function AddJobDrawerBody({
+  presetStatus,
+  onAddJob,
+}: {
+  presetStatus?: JobStatus;
+  onAddJob: (input: { company: string; role: string; roleCategory: Job["roleCategory"]; status: JobStatus; priority: JobPriority }) => string;
 }) {
   const [company, setCompany] = useState("");
   const [role, setRole] = useState("");
@@ -104,92 +124,74 @@ function AddJobDrawer({
   }
 
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) reset();
-        onOpenChange(nextOpen);
-      }}
-    >
-      <SheetContent side="right" className="sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle className="flex items-center gap-2">
-            <Plus className="h-4 w-4" />
-            添加岗位
-          </SheetTitle>
-          <SheetDescription>先记录最关键的信息，其他内容稍后再补，不用离开当前页面。</SheetDescription>
-        </SheetHeader>
-
-        <div className="mt-6 space-y-4">
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-[var(--foreground)]">公司</label>
-            <Input value={company} onChange={(event) => setCompany(event.target.value)} placeholder="例如：Stripe" />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-[var(--foreground)]">岗位</label>
-            <Input value={role} onChange={(event) => setRole(event.target.value)} placeholder="例如：前端工程师实习生" />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-[var(--foreground)]">岗位方向</label>
-            <Select value={roleCategory} onValueChange={(value) => setRoleCategory(value as Job["roleCategory"])}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ROLE_CATEGORIES.map((option) => (
-                  <SelectItem key={option} value={option}>
-                    {formatRoleCategory(option)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-[var(--foreground)]">初始状态</label>
-              <Select value={status} onValueChange={(value) => setStatus(value as JobStatus)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {(["wishlist", "applied", "interviewing", "offer", "rejected"] as JobStatus[]).map((option) => (
-                    <SelectItem key={option} value={option}>
-                      {formatJobStatus(option)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-[var(--foreground)]">优先级</label>
-              <Select value={priority} onValueChange={(value) => setPriority(value as JobPriority)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {JOB_PRIORITIES.map((option) => (
-                    <SelectItem key={option} value={option}>
-                      {formatPriority(option)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-[var(--border)] bg-slate-50 p-4 text-sm text-[var(--muted-foreground)]">
-            当前演示模式只做本地保存，不接入抓取、解析或真实 AI 提取能力。
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Button onClick={handleSubmit}>添加岗位</Button>
-            <Button variant="outline" onClick={() => reset()}>
-              重置
-            </Button>
-          </div>
+    <div className="mt-6 space-y-4">
+      <div className="space-y-2">
+        <label className="text-sm font-medium text-[var(--foreground)]">公司</label>
+        <Input value={company} onChange={(event) => setCompany(event.target.value)} placeholder="例如：Stripe" />
+      </div>
+      <div className="space-y-2">
+        <label className="text-sm font-medium text-[var(--foreground)]">岗位</label>
+        <Input value={role} onChange={(event) => setRole(event.target.value)} placeholder="例如：前端工程师实习生" />
+      </div>
+      <div className="space-y-2">
+        <label className="text-sm font-medium text-[var(--foreground)]">岗位方向</label>
+        <Select value={roleCategory} onValueChange={(value) => setRoleCategory(value as Job["roleCategory"])}>
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {ROLE_CATEGORIES.map((option) => (
+              <SelectItem key={option} value={option}>
+                {formatRoleCategory(option)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-[var(--foreground)]">初始状态</label>
+          <Select value={status} onValueChange={(value) => setStatus(value as JobStatus)}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(["wishlist", "applied", "interviewing", "offer", "rejected"] as JobStatus[]).map((option) => (
+                <SelectItem key={option} value={option}>
+                  {formatJobStatus(option)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
-      </SheetContent>
-    </Sheet>
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-[var(--foreground)]">优先级</label>
+          <Select value={priority} onValueChange={(value) => setPriority(value as JobPriority)}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {JOB_PRIORITIES.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {formatPriority(option)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-[var(--border)] bg-slate-50 p-4 text-sm text-[var(--muted-foreground)]">
+        当前演示模式只做本地保存，不接入抓取、解析或真实 AI 提取能力。
+      </div>
+
+      <div className="flex items-center gap-3">
+        <Button onClick={handleSubmit}>添加岗位</Button>
+        <Button variant="outline" onClick={() => reset()}>
+          重置
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -200,69 +202,74 @@ function ProfileDialog({
   onSave,
 }: {
   open: boolean;
-  profile: { name: string; role: string; location: string; focusArea: string; bio: string };
+  profile: UserProfile;
   onOpenChange: () => void;
-  onSave: (patch: Partial<{ name: string; role: string; location: string; focusArea: string; bio: string }>) => void;
+  onSave: (patch: Partial<UserProfile>) => void;
 }) {
-  const [form, setForm] = useState(profile);
-
   return (
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) {
-          setForm(profile);
-          onOpenChange();
-        }
+        if (!nextOpen) onOpenChange();
       }}
     >
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <UserRound className="h-4 w-4" />
-            编辑个人资料
-          </DialogTitle>
-          <DialogDescription>这些信息只保存在本地，用来让演示数据更像真实的个人工作台。</DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-sm font-medium">姓名</label>
-            <Input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">当前定位</label>
-            <Input value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value }))} />
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">所在地</label>
-              <Input value={form.location} onChange={(event) => setForm((current) => ({ ...current, location: event.target.value }))} />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">重点方向</label>
-              <Input value={form.focusArea} onChange={(event) => setForm((current) => ({ ...current, focusArea: event.target.value }))} />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">简介</label>
-            <Textarea value={form.bio} onChange={(event) => setForm((current) => ({ ...current, bio: event.target.value }))} />
-          </div>
-          <div className="flex items-center gap-3">
-            <Button onClick={() => onSave(form)}>保存资料</Button>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setForm(profile);
-                onOpenChange();
-              }}
-            >
-              关闭
-            </Button>
-          </div>
-        </div>
+        <ProfileDialogBody key={`${profile.name}-${profile.role}-${open ? "open" : "closed"}`} profile={profile} onSave={onSave} onClose={onOpenChange} />
       </DialogContent>
     </Dialog>
+  );
+}
+
+function ProfileDialogBody({
+  profile,
+  onSave,
+  onClose,
+}: {
+  profile: UserProfile;
+  onSave: (patch: Partial<UserProfile>) => void;
+  onClose: () => void;
+}) {
+  const [form, setForm] = useState(profile);
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2">
+          <UserRound className="h-4 w-4" />
+          编辑个人资料
+        </DialogTitle>
+        <DialogDescription>这些信息只保存在本地，用来让演示数据更像真实的个人工作台。</DialogDescription>
+      </DialogHeader>
+
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <label className="text-sm font-medium">姓名</label>
+          <Input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
+        </div>
+        <div className="space-y-2">
+          <label className="text-sm font-medium">当前定位</label>
+          <Input value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value }))} />
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-2">
+            <label className="text-sm font-medium">所在地</label>
+            <Input value={form.location} onChange={(event) => setForm((current) => ({ ...current, location: event.target.value }))} />
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm font-medium">重点方向</label>
+            <Input value={form.focusArea} onChange={(event) => setForm((current) => ({ ...current, focusArea: event.target.value }))} />
+          </div>
+        </div>
+        <div className="space-y-2">
+          <label className="text-sm font-medium">简介</label>
+          <Textarea value={form.bio} onChange={(event) => setForm((current) => ({ ...current, bio: event.target.value }))} />
+        </div>
+        <div className="flex items-center gap-3">
+          <Button onClick={() => onSave(form)}>保存资料</Button>
+          <Button variant="outline" onClick={onClose}>关闭</Button>
+        </div>
+      </div>
+    </>
   );
 }
 

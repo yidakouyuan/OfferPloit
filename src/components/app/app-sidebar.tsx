@@ -16,6 +16,7 @@ const navigation = [
   { href: "/jobs", label: "岗位看板", icon: BriefcaseBusiness },
   { href: "/reviews", label: "面试复盘", icon: ClipboardCheck },
   { href: "/insights", label: "数据洞察", icon: BarChart3 },
+  { href: "/settings", label: "设置", icon: Settings2 },
 ];
 
 function SidebarContent() {
@@ -31,7 +32,7 @@ function SidebarContent() {
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--foreground)] text-sm font-semibold text-white">OP</div>
           <div>
             <p className="font-semibold text-[var(--foreground)]">OfferPilot</p>
-            <p className="text-sm text-[var(--muted-foreground)]">本地求职工作台</p>
+            <p className="text-sm text-[var(--muted-foreground)]">本地优先求职工作台</p>
           </div>
         </div>
         <Button className="mt-5 w-full justify-start gap-2" onClick={() => openAddJobDrawer()}>

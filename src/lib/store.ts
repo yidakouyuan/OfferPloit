@@ -3,10 +3,10 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
-import { seedDashboardTasks, seedInterviews, seedJobs, seedNotifications, seedProfile, seedReviewDrafts } from "@/lib/mock-data";
+import { seedInterviews, seedJobs, seedNotifications, seedProfile, seedReviewDrafts } from "@/lib/mock-data";
 import { generateInterviewFeedback } from "@/lib/review-feedback";
 import { formatJobStatus } from "@/lib/presentation";
-import { type Job, type JobPriority, type JobStatus, type NotificationItem, type ReviewDraft, type UserProfile } from "@/lib/types";
+import { type Interview, type Job, type JobPriority, type JobStatus, type NotificationItem, type ReviewDraft, type UserProfile } from "@/lib/types";
 
 interface AddJobInput {
   company: string;
@@ -25,20 +25,28 @@ interface CompleteReviewInput {
   draft: ReviewDraft;
 }
 
-interface AppStoreState {
-  hasHydrated: boolean;
+export interface PersistedAppData {
   jobs: Job[];
-  interviews: typeof seedInterviews;
+  interviews: Interview[];
   reviewDrafts: ReviewDraft[];
   profile: UserProfile;
   notifications: NotificationItem[];
   dismissedReminderIds: string[];
   selectedJobId?: string;
+}
+
+export interface AppBackupPayload {
+  version: 1;
+  exportedAt: string;
+  data: PersistedAppData;
+}
+
+interface AppStoreState extends PersistedAppData {
+  hasHydrated: boolean;
   addJobDrawerOpen: boolean;
   addJobPresetStatus?: JobStatus;
   profileDialogOpen: boolean;
   notificationsOpen: boolean;
-  dashboardTaskSeeds: typeof seedDashboardTasks;
   setHasHydrated: (value: boolean) => void;
   setSelectedJobId: (jobId?: string) => void;
   openAddJobDrawer: (status?: JobStatus) => void;
@@ -55,11 +63,21 @@ interface AppStoreState {
   completeReview: (input: CompleteReviewInput) => string;
   updateProfile: (patch: Partial<UserProfile>) => void;
   markNotificationRead: (id: string) => void;
+  resetToDemoData: () => void;
+  clearLocalData: () => void;
+  importPersistedData: (payload: PersistedAppData) => void;
 }
 
-function createSeedState() {
+const EMPTY_PROFILE: UserProfile = {
+  name: "本地用户",
+  role: "本地优先模式",
+  location: "当前浏览器",
+  focusArea: "尚未设置",
+  bio: "你的数据目前只保存在这个浏览器中。",
+};
+
+function createDemoData(): PersistedAppData {
   return {
-    hasHydrated: false,
     jobs: seedJobs,
     interviews: seedInterviews,
     reviewDrafts: seedReviewDrafts,
@@ -67,18 +85,76 @@ function createSeedState() {
     notifications: seedNotifications,
     dismissedReminderIds: [],
     selectedJobId: seedJobs[0]?.id,
+  };
+}
+
+function createEmptyData(): PersistedAppData {
+  return {
+    jobs: [],
+    interviews: [],
+    reviewDrafts: [],
+    profile: EMPTY_PROFILE,
+    notifications: [],
+    dismissedReminderIds: [],
+    selectedJobId: undefined,
+  };
+}
+
+function createUiState() {
+  return {
+    hasHydrated: false,
     addJobDrawerOpen: false,
-    addJobPresetStatus: undefined,
+    addJobPresetStatus: undefined as JobStatus | undefined,
     profileDialogOpen: false,
     notificationsOpen: false,
-    dashboardTaskSeeds: seedDashboardTasks,
+  };
+}
+
+export function createAppBackup(state: PersistedAppData): AppBackupPayload {
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    data: state,
+  };
+}
+
+export function parseAppBackup(input: unknown): PersistedAppData | null {
+  if (!input || typeof input !== "object") return null;
+
+  const candidate = input as Partial<AppBackupPayload & PersistedAppData>;
+  const payload = "data" in candidate && candidate.data ? candidate.data : candidate;
+
+  if (!payload || typeof payload !== "object") return null;
+
+  const data = payload as Partial<PersistedAppData>;
+  if (!Array.isArray(data.jobs) || !Array.isArray(data.interviews) || !Array.isArray(data.reviewDrafts) || !Array.isArray(data.notifications) || !Array.isArray(data.dismissedReminderIds)) {
+    return null;
+  }
+
+  if (!data.profile || typeof data.profile !== "object") return null;
+
+  return {
+    jobs: data.jobs as Job[],
+    interviews: data.interviews as Interview[],
+    reviewDrafts: data.reviewDrafts as ReviewDraft[],
+    profile: data.profile as UserProfile,
+    notifications: data.notifications as NotificationItem[],
+    dismissedReminderIds: data.dismissedReminderIds as string[],
+    selectedJobId: typeof data.selectedJobId === "string" ? data.selectedJobId : undefined,
+  };
+}
+
+function withUiState(data: PersistedAppData) {
+  return {
+    ...data,
+    ...createUiState(),
   };
 }
 
 export const useAppStore = create<AppStoreState>()(
   persist(
     (set, get) => ({
-      ...createSeedState(),
+      ...withUiState(createDemoData()),
       setHasHydrated: (value) => set({ hasHydrated: value }),
       setSelectedJobId: (jobId) => set({ selectedJobId: jobId }),
       openAddJobDrawer: (status) => set({ addJobDrawerOpen: true, addJobPresetStatus: status }),
@@ -123,9 +199,9 @@ export const useAppStore = create<AppStoreState>()(
 
         set((state) => ({
           jobs: [newJob, ...state.jobs],
+          selectedJobId: id,
           addJobDrawerOpen: false,
           addJobPresetStatus: undefined,
-          selectedJobId: id,
         }));
 
         return id;
@@ -182,7 +258,7 @@ export const useAppStore = create<AppStoreState>()(
       },
       clearReviewDraft: (jobId) =>
         set((state) => ({
-          reviewDrafts: state.reviewDrafts.filter((draft) => (jobId ? draft.jobId !== jobId : false)),
+          reviewDrafts: jobId ? state.reviewDrafts.filter((draft) => draft.jobId !== jobId) : [],
         })),
       completeReview: ({ jobId, title, stage, interviewer, scheduledAt, draft }) => {
         const job = get().jobs.find((item) => item.id === jobId);
@@ -248,15 +324,15 @@ export const useAppStore = create<AppStoreState>()(
 
         return interviewId;
       },
-      updateProfile: (patch) =>
-        set((state) => ({ profile: { ...state.profile, ...patch }, profileDialogOpen: false })),
+      updateProfile: (patch) => set((state) => ({ profile: { ...state.profile, ...patch }, profileDialogOpen: false })),
       markNotificationRead: (id) =>
         set((state) => ({
           notifications: state.notifications.map((item) => (item.id === id ? { ...item, read: true } : item)),
-          dismissedReminderIds: state.dismissedReminderIds.includes(id)
-            ? state.dismissedReminderIds
-            : [...state.dismissedReminderIds, id],
+          dismissedReminderIds: state.dismissedReminderIds.includes(id) ? state.dismissedReminderIds : [...state.dismissedReminderIds, id],
         })),
+      resetToDemoData: () => set(() => ({ ...withUiState(createDemoData()), hasHydrated: true })),
+      clearLocalData: () => set(() => ({ ...withUiState(createEmptyData()), hasHydrated: true })),
+      importPersistedData: (payload) => set(() => ({ ...withUiState(payload), hasHydrated: true })),
     }),
     {
       name: "offerpilot-app-store",
